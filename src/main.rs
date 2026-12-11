@@ -116,51 +116,21 @@ fn args() -> OptionParser<Args> {
     .to_options()
 }
 
+/// Expands a flat list of `YYYY-MM-DD` dates into an array of `Date`s at compile time.
+macro_rules! bank_holidays {
+    ($($y:literal - $m:literal - $d:literal),* $(,)?) => {
+        [$(date($y, $m, $d)),*]
+    };
+}
+
+/// England and Wales bank holidays and NRW public holidays, sorted.
+/// Regenerate with `scripts/update-holidays.sh`.
+#[allow(clippy::zero_prefixed_literal)]
+const BANK_HOLIDAYS: &[Date] = &include!("../holidays/dates.rs");
+
 fn main() -> Result<(), anyhow::Error> {
     let args = args().run();
 
-    let bank_holidays: Vec<Date> = vec![
-        "2024-01-01".parse().unwrap(),
-        "2024-03-29".parse().unwrap(),
-        "2024-04-01".parse().unwrap(),
-        "2024-05-06".parse().unwrap(),
-        "2024-05-27".parse().unwrap(),
-        "2024-08-26".parse().unwrap(),
-        "2024-12-25".parse().unwrap(),
-        "2024-12-26".parse().unwrap(),
-        "2025-01-01".parse().unwrap(),
-        "2025-04-18".parse().unwrap(),
-        "2025-04-21".parse().unwrap(),
-        "2025-05-05".parse().unwrap(),
-        "2025-05-26".parse().unwrap(),
-        "2025-08-25".parse().unwrap(),
-        "2025-12-25".parse().unwrap(),
-        "2025-12-26".parse().unwrap(),
-        "2026-01-01".parse().unwrap(),
-        "2026-04-03".parse().unwrap(),
-        "2026-04-06".parse().unwrap(),
-        "2026-05-04".parse().unwrap(),
-        "2026-05-25".parse().unwrap(),
-        "2026-08-31".parse().unwrap(),
-        "2026-12-25".parse().unwrap(),
-        "2026-12-28".parse().unwrap(),
-        "2027-01-01".parse().unwrap(),
-        "2027-03-26".parse().unwrap(),
-        "2027-03-29".parse().unwrap(),
-        "2027-05-03".parse().unwrap(),
-        "2027-05-31".parse().unwrap(),
-        "2027-08-30".parse().unwrap(),
-        "2027-12-27".parse().unwrap(),
-        "2027-12-28".parse().unwrap(),
-        "2028-01-03".parse().unwrap(),
-        "2028-04-14".parse().unwrap(),
-        "2028-04-17".parse().unwrap(),
-        "2028-05-01".parse().unwrap(),
-        "2028-05-29".parse().unwrap(),
-        "2028-08-28".parse().unwrap(),
-        "2028-12-25".parse().unwrap(),
-        "2028-12-26".parse().unwrap(),
-    ];
 
     let requested_year = args.year.unwrap_or_else(|| Zoned::now().year());
 
@@ -179,13 +149,13 @@ fn main() -> Result<(), anyhow::Error> {
 
     match args.quarter {
         Some(QuarterMode::Auto) => {
-            display_quarter_auto(requested_year, requested_month, &bank_holidays)?;
+            display_quarter_auto(requested_year, requested_month, BANK_HOLIDAYS)?;
         }
         Some(QuarterMode::Specific(quarter_num)) => {
-            display_quarter_by_number(requested_year, quarter_num, &bank_holidays)?;
+            display_quarter_by_number(requested_year, quarter_num, BANK_HOLIDAYS)?;
         }
         None => {
-            display_month(requested_month, &bank_holidays)?;
+            display_month(requested_month, BANK_HOLIDAYS)?;
         }
     }
 
@@ -236,7 +206,7 @@ fn display_month(requested_month: Zoned, bank_holidays: &[Date]) -> Result<(), a
             print!("{:>3} ", day_of_month.yellow());
         } else if matches!(current.weekday(), Weekday::Saturday | Weekday::Sunday) {
             print!("{:>3} ", day_of_month.fg::<Gray>());
-        } else if bank_holidays.contains(&current.date()) {
+        } else if bank_holidays.binary_search(&current.date()).is_ok() {
             print!("{:>3} ", day_of_month.red());
         } else {
             print!("{day_of_month:>3} ");
@@ -338,5 +308,20 @@ fn short_weekday(w: Weekday) -> &'static str {
         Weekday::Friday => "Fri",
         Weekday::Saturday => "Sat",
         Weekday::Sunday => "Sun",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn holidays_are_sorted_and_include_both_sources() {
+        let holidays = BANK_HOLIDAYS;
+        assert!(holidays.is_sorted());
+        // England and Wales: Summer bank holiday
+        assert!(holidays.contains(&date(2026, 8, 31)));
+        // NRW: Fronleichnam
+        assert!(holidays.contains(&date(2026, 6, 4)));
     }
 }

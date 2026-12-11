@@ -32,3 +32,14 @@ dia --year 2024
 dia --month jun --year 2023
 dia --quarter 2 --year 2025
 ```
+
+## Holidays
+
+Bank holidays for England and Wales and public holidays for North Rhine-Westphalia (NRW) are compiled into the binary and highlighted in red.
+They live in `holidays/dates.rs` as a flat list of dates, which the `bank_holidays!` macro expands into a `const` array.
+
+To refresh them from https://www.gov.uk/bank-holidays.json and https://get.api-feiertage.de (needs `curl` and `jq`):
+
+```bash
+./scripts/update-holidays.sh
+```
